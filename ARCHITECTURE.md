@@ -226,3 +226,21 @@ Tab B closes       server: deletes B                          all: ["13"]
   makes a forgotten new type a compile error.
 - **Types are not validation:** `JSON.parse(text) as ClientMessage` checks nothing at runtime.
   Today the server only ignores non-JSON and unknown types; full validation is Demo 9.
+
+## In-memory shared server state (Exercise 7, Demo 5)
+
+`server/WorkspaceSession.ts` holds everything that belongs to the one shared Workspace:
+
+| Member               | What it is                                                      |
+| -------------------- | --------------------------------------------------------------- |
+| `connections` (Map)  | socket → display name (moved here from Demo 3)                  |
+| `bookmarks` (Set)    | shared evidence ids, the **source of truth** for bookmarks      |
+| `join(socket)`       | name it, send `welcome` + `workspace-state`, broadcast presence |
+| `leave(socket)`      | remove it, broadcast presence (bookmarks stay)                  |
+| `sendState(socket)`  | `workspace-state` to one tab (on join and on `request-state`)   |
+| `broadcast(message)` | private: the **only** loop over sockets in the whole server     |
+
+- `server/index.ts` only connects WebSocket events to these methods and never loops over sockets.
+- A `Set` fits bookmarks: an id is in it or not, never twice.
+- **Memory only:** a restart empties both the names and the bookmarks.
+- **Late joiner:** tab B joining after bookmarks exist gets them at once in `workspace-state`.

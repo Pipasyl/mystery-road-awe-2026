@@ -5,7 +5,12 @@ import { fileURLToPath } from "node:url";
 import { WebSocketServer, type WebSocket } from "ws"; // NEW (Exercise 7): WebSocket library
 // NEW (Exercise 7, Demo 4): the SAME message types the browser uses (one shared file).
 // "import type" = only types, removed completely when Node runs this file.
-import type { ClientMessage, ServerMessage } from "../protocol";
+// CHANGED (Demo 5): only ClientMessage is needed here now. Everything that SENDS
+// (and so uses ServerMessage) moved into WorkspaceSession.ts.
+import type { ClientMessage } from "../protocol";
+// NEW (Demo 5): the shared Workspace (connections + bookmarks) as one object.
+// Note the ".ts" at the end: Node needs the real file name to load a local file.
+import { WorkspaceSession } from "./WorkspaceSession.ts";
 
 // CHANGED (Exercise 7, Demo 4): this file was index.js and is now index.ts, so the
 // server can use the shared protocol types. Node 24 runs .ts files directly: it strips
@@ -87,70 +92,21 @@ const server = app.listen(PORT, () => {
 const wss = new WebSocketServer({ server, path: "/ws" });
 
 // ---------------------------------------------------------------------------
-// NEW (Exercise 7, Demo 3): who is connected (presence)
+// NEW (Exercise 7, Demo 5): ONE shared Workspace session
 // ---------------------------------------------------------------------------
-// THEORY: this Map is the ONE true list of connected users (the "source of truth").
-// It lives in the server's memory, because only the server sees every connection.
-// A browser tab only knows about itself, so it cannot build this list on its own.
-//
-//   key   = the socket (the open line to one tab)
-//   value = the display name we gave that tab, e.g. "Investigator-42"
-//
-// One tab = one connection = one entry. Two tabs in the same browser are two users here.
-// Memory only: if the server restarts, the Map is empty and every tab gets a new name.
-// CHANGED (Demo 4): the Map now has types: socket -> name.
-const connectedNames = new Map<WebSocket, string>();
-
-// Makes a random name like "Investigator-42" (a number from 10 to 99).
-// The loop tries again if the name is already taken, so two tabs never share a name.
-// (90 possible numbers are plenty for this exercise.)
-function makeUniqueName() {
-  const taken = new Set(connectedNames.values());
-  let name: string;
-  do {
-    const number = Math.floor(Math.random() * 90) + 10; // 10..99
-    name = `Investigator-${number}`;
-  } while (taken.has(name));
-  return name;
-}
-
-// Sends one message to ONE tab.
-// A WebSocket only carries text, so the object is turned into a JSON string.
-// readyState check: never send to a socket that is already closing or closed.
-// CHANGED (Demo 4): `message: ServerMessage` means TypeScript only accepts messages
-// that exist in protocol.ts. A typo like { type: "welcom" } or a missing field is an error.
-function sendTo(socket: WebSocket, message: ServerMessage) {
-  if (socket.readyState === socket.OPEN) {
-    socket.send(JSON.stringify(message));
-  }
-}
-
-// Sends the current list of names to EVERY connected tab ("broadcast").
-// Called whenever the list changes: someone joined or someone left.
-// We always send the WHOLE list, not "X joined", so a tab can simply replace what it had.
-function broadcastPresence() {
-  const message: ServerMessage = {
-    type: "presence-updated",
-    names: [...connectedNames.values()],
-  };
-  for (const socket of connectedNames.keys()) {
-    sendTo(socket, message);
-  }
-  console.log(`[ws] presence – ${message.names.length} online: ${message.names.join(", ")}`);
-}
+// CHANGED (Demo 5): the Demo 3 helpers (connectedNames, makeUniqueName, sendTo,
+// broadcastPresence) moved into the WorkspaceSession class. This file now only
+// connects WebSocket EVENTS to session METHODS; it never loops over sockets itself.
+// The exercise needs one shared session, so there is exactly one object.
+const session = new WorkspaceSession();
 
 // "connection" runs ONCE for every browser tab that connects.
 // `socket` = the open line to THAT one tab (each tab gets its own socket object).
 wss.on("connection", (socket, request) => {
-  // NEW (Demo 3): give this connection a name and remember it.
-  const name = makeUniqueName();
-  connectedNames.set(socket, name);
+  // CHANGED (Demo 5): one call does it all. join() names the tab, sends it "welcome"
+  // and the current bookmarks ("workspace-state"), and tells everyone the new names.
+  const name = session.join(socket);
   console.log(`[ws] open    – ${name} connected from ${request.socket.remoteAddress}`);
-
-  // NEW (Demo 3): step 1, tell ONLY this tab which name it got ("welcome").
-  // Step 2, tell EVERYONE (including this tab) the new list of names.
-  sendTo(socket, { type: "welcome", name });
-  broadcastPresence();
 
   // "message" runs every time THIS tab sends something.
   // `data` arrives as raw bytes (a Buffer), so we turn it into text first.
@@ -174,8 +130,9 @@ wss.on("connection", (socket, request) => {
     // TypeScript knows the exact shape (e.g. only "toggle-bookmark" has evidenceId).
     switch (message.type) {
       case "request-state":
-        // Answered with the shared bookmark list in Demo 5.
-        console.log(`[ws] ${name} asked for the current state (handled in Demo 5)`);
+        // NEW (Demo 5): answer with the complete current bookmark list, to this tab only.
+        session.sendState(socket);
+        console.log(`[ws] ${name} asked for the state -> sent [${session.bookmarkList()}]`);
         break;
       case "toggle-bookmark":
         // Updates the shared bookmark set and broadcasts it in Demo 6.
@@ -198,10 +155,9 @@ wss.on("connection", (socket, request) => {
       `[ws] close   – ${name}, code ${code}${reason.length ? `, reason "${reason}"` : ""}`,
     );
 
-    // NEW (Demo 3): this user is gone. Remove the entry FIRST, then tell everyone
-    // who is left. If we forgot this, the name would stay in every list forever.
-    connectedNames.delete(socket);
-    broadcastPresence();
+    // CHANGED (Demo 5): leave() removes this tab FIRST, then tells everyone who is
+    // left. If this were forgotten, the name would stay in every list forever.
+    session.leave(socket);
   });
 
   // "error" = something went wrong on this one connection (for example broken data).

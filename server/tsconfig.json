@@ -10,7 +10,10 @@
     // refuse syntax that cannot simply be stripped (e.g. enum), and require
     // `import type` for type-only imports, so the file always runs under Node.
     "verbatimModuleSyntax": true,
-    "erasableSyntaxOnly": true
+    "erasableSyntaxOnly": true,
+    // NEW (Demo 5): Node needs the real file name, so local imports end in ".ts"
+    // (import ... from "./WorkspaceSession.ts"). This option lets TypeScript accept that.
+    "allowImportingTsExtensions": true
   },
   "include": ["*.ts", "../protocol.ts"]
 }

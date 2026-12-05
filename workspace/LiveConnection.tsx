@@ -49,6 +49,10 @@ export function LiveConnection() {
   // and the names of everyone connected right now, me included.
   const [myName, setMyName] = useState<string | null>(null);
   const [onlineNames, setOnlineNames] = useState<string[]>([]);
+  // NEW (Demo 5): the shared bookmark ids, exactly as the server last sent them.
+  // null = "we do not know yet" (not connected / no state received), which is
+  // different from [] = "the server says: no bookmarks".
+  const [serverBookmarks, setServerBookmarks] = useState<string[] | null>(null);
 
   // EFFECT: a WebSocket is part of the outside world (network), so it must be
   // opened in an effect, never during render. [] = run once when the component appears.
@@ -105,9 +109,13 @@ export function LiveConnection() {
           // COMPLETE list, so we simply replace the old one (no adding/removing by hand).
           setOnlineNames(message.names);
           break;
-        // NEW (Demo 4): the protocol has two more server messages. The bookmark
-        // state is wired up in Demo 5 (workspace-state) and Demo 6 (bookmarks-updated).
+        // NEW (Demo 5): the server's complete bookmark list, sent right after joining
+        // (and as the answer to "request-state"). We REPLACE what we had: the server
+        // is the source of truth, this tab only shows a copy.
         case "workspace-state":
+          setServerBookmarks(message.bookmarks);
+          break;
+        // Wired up in Demo 6 (live updates after someone toggles a bookmark).
         case "bookmarks-updated":
           break;
         default: {
@@ -140,6 +148,8 @@ export function LiveConnection() {
       // The name is cleared too: after a reconnect the server hands out a new one.
       setMyName(null);
       setOnlineNames([]);
+      // NEW (Demo 5): same reason: while disconnected we cannot know the shared state.
+      setServerBookmarks(null);
     });
 
     // CLEANUP: runs when the user leaves the Workspace (and once extra in Strict Mode).
@@ -180,6 +190,13 @@ export function LiveConnection() {
             ))}
           </ul>
         </div>
+      )}
+      {/* NEW (Demo 5): what the server holds in memory right now. */}
+      {serverBookmarks && (
+        <p className="hint-text">
+          Shared bookmarks on the server:{" "}
+          {serverBookmarks.length === 0 ? "none yet" : serverBookmarks.join(", ")}
+        </p>
       )}
     </div>
   );
