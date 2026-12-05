@@ -5,12 +5,13 @@ import { fileURLToPath } from "node:url";
 import { WebSocketServer, type WebSocket } from "ws"; // NEW (Exercise 7): WebSocket library
 // NEW (Exercise 7, Demo 4): the SAME message types the browser uses (one shared file).
 // "import type" = only types, removed completely when Node runs this file.
-// CHANGED (Demo 5): only ClientMessage is needed here now. Everything that SENDS
-// (and so uses ServerMessage) moved into WorkspaceSession.ts.
-import type { ClientMessage } from "../protocol";
+// CHANGED (Demo 9): no protocol import needed here any more. validateMessage.ts
+// returns an already-checked ClientMessage, and WorkspaceSession.ts does the sending.
 // NEW (Demo 5): the shared Workspace (connections + bookmarks) as one object.
 // Note the ".ts" at the end: Node needs the real file name to load a local file.
 import { WorkspaceSession } from "./WorkspaceSession.ts";
+// NEW (Demo 9): checks every incoming message before the server acts on it.
+import { validateClientMessage } from "./validateMessage.ts";
 
 // CHANGED (Exercise 7, Demo 4): this file was index.js and is now index.ts, so the
 // server can use the shared protocol types. Node 24 runs .ts files directly: it strips
@@ -89,7 +90,22 @@ const server = app.listen(PORT, () => {
 //   1. The browser sends a normal HTTP GET /ws with the header "Upgrade: websocket".
 //   2. The ws library checks it and answers "101 Switching Protocols".
 //   3. From now on the same TCP connection carries WebSocket messages, not HTTP.
-const wss = new WebSocketServer({ server, path: "/ws" });
+// CHANGED (Demo 9): maxPayload = the biggest message we accept, in bytes.
+// Our real messages are under 100 bytes. Anything bigger than 4 KB is refused by the
+// ws library itself (connection closed with code 1009 "message too big") before our
+// code ever sees it, so nobody can make the server read megabytes of junk.
+const MAX_MESSAGE_BYTES = 4 * 1024;
+const wss = new WebSocketServer({ server, path: "/ws", maxPayload: MAX_MESSAGE_BYTES });
+
+// NEW (Demo 9): the ids of all evidence that really exists in the case data.
+// Read ONCE at startup from the same file the REST route /api/evidence serves.
+// A Set, so "does this id exist?" is a quick lookup for every toggle.
+// (Top-level await: allowed in ES modules, the server waits here before it continues.)
+const evidenceList = JSON.parse(await readFile(path.join(DATA_DIR, "evidence.json"), "utf-8")) as {
+  id: string;
+}[];
+const KNOWN_EVIDENCE_IDS: ReadonlySet<string> = new Set(evidenceList.map((ev) => ev.id));
+console.log(`[ws] validation – ${KNOWN_EVIDENCE_IDS.size} known evidence ids loaded`);
 
 // ---------------------------------------------------------------------------
 // NEW (Exercise 7, Demo 5): ONE shared Workspace session
@@ -110,21 +126,29 @@ wss.on("connection", (socket, request) => {
 
   // "message" runs every time THIS tab sends something.
   // `data` arrives as raw bytes (a Buffer), so we turn it into text first.
-  socket.on("message", (data) => {
+  // isBinary = true if it was sent as binary data instead of text.
+  socket.on("message", (data, isBinary) => {
+    // NEW (Demo 9): our protocol is JSON text only, so binary messages are refused.
+    if (isBinary) {
+      console.warn(`[ws] rejected – ${name}: binary message`);
+      session.sendError(socket, "Binary messages are not supported.");
+      return;
+    }
     const text = data.toString();
     console.log(`[ws] message – ${name} sent: ${text}`);
 
-    // NEW (Demo 4): read the text as a ClientMessage.
-    // WARNING: `as ClientMessage` is only a promise to TypeScript, NOT a check.
-    // Any program can connect and send anything, so in Demo 9 this becomes real
-    // runtime validation (bad JSON, unknown type, unknown evidence id).
-    let message: ClientMessage;
-    try {
-      message = JSON.parse(text) as ClientMessage;
-    } catch {
-      console.warn(`[ws] ignored – ${name} sent text that is not JSON`);
-      return; // ignore it, never crash the server because of one bad message
+    // CHANGED (Demo 9): REAL validation instead of `JSON.parse(text) as ClientMessage`.
+    // `as` was only a promise to TypeScript; validateClientMessage really checks:
+    // valid JSON? an object? a known type? an evidenceId that exists in the case data?
+    const result = validateClientMessage(text, KNOWN_EVIDENCE_IDS);
+    if (!result.ok) {
+      // Rejected: log it, tell ONLY the sender why, change NOTHING. The server keeps
+      // running and the shared state stays clean. (No crash, no broadcast.)
+      console.warn(`[ws] rejected – ${name}: ${result.error}`);
+      session.sendError(socket, result.error);
+      return;
     }
+    const message = result.message; // from here on: a checked ClientMessage
 
     // The switch on `type` = the discriminated union at work. Inside each case,
     // TypeScript knows the exact shape (e.g. only "toggle-bookmark" has evidenceId).
@@ -136,6 +160,7 @@ wss.on("connection", (socket, request) => {
         break;
       case "toggle-bookmark": {
         // NEW (Demo 6): update the shared set and broadcast it to every tab.
+        // (Demo 9: evidenceId is known to exist here, validation already checked it.)
         const bookmarks = session.toggleBookmark(message.evidenceId);
         console.log(`[ws] ${name} toggled ${message.evidenceId} -> [${bookmarks}]`);
         break;
@@ -143,6 +168,7 @@ wss.on("connection", (socket, request) => {
       default: {
         // Exhaustiveness check: if protocol.ts gets a new ClientMessage type and we
         // forget a case above, `message` is not `never` here and TypeScript shows an error.
+        // (Demo 9: unknown types are already rejected by validation, so this never runs.)
         const unknownMessage: never = message;
         console.warn(`[ws] ignored – unknown message type from ${name}`, unknownMessage);
       }

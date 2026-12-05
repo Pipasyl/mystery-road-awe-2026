@@ -35,7 +35,10 @@ export type ServerMessage =
   // To every tab: the full bookmark list after someone changed it. (Demo 6)
   | { type: "bookmarks-updated"; bookmarks: string[] }
   // To every tab: the full list of connected names after someone joined or left. (Demo 3)
-  | { type: "presence-updated"; names: string[] };
+  | { type: "presence-updated"; names: string[] }
+  // NEW (Demo 9): only to the tab that sent an invalid message: "this was rejected, and why".
+  // Added as a NEW member, so none of the existing message shapes had to change.
+  | { type: "error"; message: string };
 
 // Handy names for "just the type text": "toggle-bookmark" | "request-state", etc.
 // Used for logging and, later, for checking that an incoming type is a known one.

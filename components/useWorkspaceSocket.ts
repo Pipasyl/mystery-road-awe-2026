@@ -135,6 +135,12 @@ export function useWorkspaceSocket(): WorkspaceSocket {
             // so we simply REPLACE our copy. (Demo 6)
             setServerBookmarks(message.bookmarks);
             break;
+          case "error":
+            // NEW (Demo 9): the server rejected something WE sent. Our own UI only sends
+            // valid messages, so this should never happen in normal use; it shows up when
+            // a message is crafted by hand (console, script). Logged, not shown to the user.
+            console.warn(`[ws] server rejected a message: ${message.message}`);
+            break;
           default: {
             // Exhaustiveness check: a new ServerMessage type without a case = compile error.
             const unknownMessage: never = message;

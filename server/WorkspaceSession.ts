@@ -71,7 +71,8 @@ export class WorkspaceSession {
   // Step 2: send the COMPLETE new set to EVERY tab, the sender included.
   //         Every tab replaces its copy, so all tabs end up showing the same list.
   // Returns the new list (index.ts uses it for the log line).
-  // NOTE: evidenceId is not checked yet (does it exist in the case data?). Demo 9.
+  // CHANGED (Demo 9): evidenceId is already checked when it gets here (it exists in
+  // the case data), see validateMessage.ts. This class trusts its caller, index.ts.
   toggleBookmark(evidenceId: string): string[] {
     if (this.bookmarks.has(evidenceId)) {
       this.bookmarks.delete(evidenceId);
@@ -82,6 +83,12 @@ export class WorkspaceSession {
     const bookmarks = this.bookmarkList();
     this.broadcast({ type: "bookmarks-updated", bookmarks }); // the ONE broadcast loop
     return bookmarks;
+  }
+
+  // NEW (Demo 9): tells ONE tab that its message was rejected, and why.
+  // Only the sender gets it: the other tabs have nothing to do with a bad message.
+  sendError(socket: WebSocket, reason: string): void {
+    this.sendTo(socket, { type: "error", message: reason });
   }
 
   // Read-only copy of the bookmark ids, for messages and logs.

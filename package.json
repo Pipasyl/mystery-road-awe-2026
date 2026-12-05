@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit && tsc --noEmit -p server",
     "server": "node server/index.ts",
     "toggle-demo": "node server/toggle-demo.ts",
+    "bad-client": "node server/bad-client-demo.ts",
     "typecheck:watch": "tsc --noEmit --watch",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",

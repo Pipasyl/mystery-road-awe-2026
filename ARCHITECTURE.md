@@ -331,3 +331,28 @@ Disconnected ─"Try again" button─▶ Connecting… ─open─▶ Live
   Clicks are not queued: replaying an old "flip" later could undo someone else's change.
 - **Only one automatic retry:** no endless loop against a dead server; after that, the user decides.
 - **Per tab:** every tab has its own connection, so "Try again" reconnects only that tab.
+
+## Validation and security boundaries (Exercise 7, Demo 9)
+
+Every message is checked in `server/validateMessage.ts` **before** the server acts on it:
+
+| Check (in order)                       | Rejects, for example                    |
+| -------------------------------------- | --------------------------------------- |
+| size ≤ 4 KB (`maxPayload`, ws library) | 10 KB message → connection closed, 1009 |
+| text, not binary                       | `Uint8Array [1,2,3]`                    |
+| valid JSON                             | `{"type": "toggle-bookmark", `          |
+| a JSON object                          | `42`, `null`, `[...]`                   |
+| a known `type`                         | missing, `"delete-everything"`, `123`   |
+| `evidenceId` is text                   | missing, `5`                            |
+| `evidenceId` exists in `evidence.json` | `"E999"`, `"<img src=x>"`               |
+
+- Rejected → log + `{ type: "error", message }` to **the sender only**; nothing changes, no
+  broadcast, no crash. Valid → a **new, clean** message object (extra fields such as `admin: true`
+  are dropped).
+- `JSON.parse` gives `unknown`, not `ClientMessage`: the code must prove the shape before using it.
+- Demo: `npm run bad-client` (server running) sends all of the above and shows the answers.
+
+**What validation protects:** the server process (no crash), the shared state (only real evidence
+ids, so other tabs never receive junk) and the size of messages.
+**What it does not protect:** _who_ is sending. Without sign-in, anyone who can reach `/ws` can
+send valid toggles, and the display name is only a label the server hands out, not an identity.
