@@ -869,3 +869,26 @@ a:focus-visible {
 .live-status-failed {
   background: var(--color-critical);
 }
+
+/* NEW (Exercise 7, Demo 3): list of connected investigators */
+.presence-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  list-style: none;
+  margin: 0.3rem 0 0 0;
+  padding: 0;
+}
+
+.presence-list li {
+  padding: 0.1em 0.6em;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  background: var(--color-panel);
+  font-size: 0.9em;
+}
+
+.presence-list .presence-me {
+  border-color: var(--color-accent);
+  font-weight: 600;
+}

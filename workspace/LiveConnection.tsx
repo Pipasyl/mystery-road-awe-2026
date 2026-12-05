@@ -10,6 +10,16 @@ import { useEffect, useState } from "react";
 //   4. It shows the connection status the whole time.
 //   5. When the Workspace disappears, it closes the connection (cleanup).
 // Every browser event (open, message, close, error) is logged to the console.
+//
+// CHANGED (Demo 3): steps 2 and 3 (send "hello", show the echo) were the Demo 2 test.
+// Now the server speaks first: it sends this tab its name ("welcome") and then the
+// list of everyone online ("presence-updated"), again whenever someone joins or leaves.
+
+// NEW (Demo 3): the two messages the server can send right now.
+// Each one has a "type" field, so we can tell them apart with a switch.
+// (Temporary, local to this file. Demo 4 moves these into one shared protocol file.)
+type PresenceMessage =
+  { type: "welcome"; name: string } | { type: "presence-updated"; names: string[] };
 
 // The 4 states the user can see.
 // "failed" is not the same as "closed":
@@ -36,7 +46,10 @@ const STATUS_LABEL: Record<ConnectionStatus, string> = {
 
 export function LiveConnection() {
   const [status, setStatus] = useState<ConnectionStatus>("connecting");
-  const [reply, setReply] = useState<string | null>(null);
+  // NEW (Demo 3): my own name (null until the server's "welcome" arrives)
+  // and the names of everyone connected right now, me included.
+  const [myName, setMyName] = useState<string | null>(null);
+  const [onlineNames, setOnlineNames] = useState<string[]>([]);
 
   // EFFECT: a WebSocket is part of the outside world (network), so it must be
   // opened in an effect, never during render. [] = run once when the component appears.
@@ -61,18 +74,37 @@ export function LiveConnection() {
       wasOpened = true;
       if (ignore) return;
       setStatus("open");
-
-      const message = "Hello from the Workspace";
-      socket.send(message);
-      console.log(`[ws] sent – "${message}"`);
+      // CHANGED (Demo 3): no "hello" message any more. We just wait for the server.
     });
 
     // 2) MESSAGE: the server sent something. event.data holds the text.
     //    Nobody asked for it at this moment: the server can push at any time.
     socket.addEventListener("message", (event: MessageEvent<string>) => {
-      console.log(`[ws] message – "${event.data}"`);
+      console.log(`[ws] message – ${event.data}`);
       if (ignore) return;
-      setReply(event.data);
+
+      // CHANGED (Demo 3): the text is JSON now. Turning it back into an object can fail
+      // (broken text), so it is wrapped in try/catch: one bad message must not crash the page.
+      let message: PresenceMessage;
+      try {
+        message = JSON.parse(event.data) as PresenceMessage;
+      } catch {
+        console.warn("[ws] ignored a message that is not valid JSON");
+        return;
+      }
+
+      // The "type" field says which kind of message it is.
+      switch (message.type) {
+        case "welcome":
+          // Sent once, only to this tab: "this is your name".
+          setMyName(message.name);
+          break;
+        case "presence-updated":
+          // Sent to every tab when someone joins or leaves. It is always the
+          // COMPLETE list, so we simply replace the old one (no adding/removing by hand).
+          setOnlineNames(message.names);
+          break;
+      }
     });
 
     // 3) ERROR: something went wrong. For security, the browser gives NO details here
@@ -91,6 +123,11 @@ export function LiveConnection() {
       );
       if (ignore) return;
       setStatus(wasOpened ? "closed" : "failed");
+      // NEW (Demo 3): without a connection we no longer know who is online, so we
+      // clear the list instead of showing names that may be out of date.
+      // The name is cleared too: after a reconnect the server hands out a new one.
+      setMyName(null);
+      setOnlineNames([]);
     });
 
     // CLEANUP: runs when the user leaves the Workspace (and once extra in Strict Mode).
@@ -112,7 +149,26 @@ export function LiveConnection() {
         Live connection:{" "}
         <span className={`live-status live-status-${status}`}>{STATUS_LABEL[status]}</span>
       </p>
-      {reply && <p className="hint-text">Last server reply: {reply}</p>}
+      {/* NEW (Demo 3): my name + everyone online. Only shown while connected. */}
+      {myName && (
+        <p>
+          You are <strong>{myName}</strong>
+        </p>
+      )}
+      {onlineNames.length > 0 && (
+        <div>
+          <span className="hint-text">Online now ({onlineNames.length}):</span>
+          <ul className="presence-list">
+            {/* Names are unique (the server makes sure), so the name can be the key. */}
+            {onlineNames.map((name) => (
+              <li key={name} className={name === myName ? "presence-me" : undefined}>
+                {name}
+                {name === myName && " (you)"}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
     </div>
   );
 }

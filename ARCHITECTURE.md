@@ -194,3 +194,19 @@ Browser tab A                                  Server (ws, same Node process)
 Close codes seen while testing: **1000** = deliberate close (cleanup or client `close()`),
 **1001** = tab closed or reloaded, **1006** = no close message at all (server stopped, network lost
 or never connected).
+
+## Client identity and presence (Exercise 7, Demo 3)
+
+- **Where the list lives:** `connectedNames`, a `Map` in `server/index.js` (socket → name). Only the
+  server sees every connection, so only the server can know who is online. Each tab shows a copy.
+- **Join:** the server picks a unique `Investigator-NN`, stores it, sends `welcome` to that tab
+  only, then broadcasts `presence-updated` (the complete list) to every tab.
+- **Leave:** on `close` the server deletes the entry first, then broadcasts the shorter list.
+- **Client:** `welcome` sets "You are …"; `presence-updated` replaces the whole list. On its own
+  `close` the tab clears both, because a list it can no longer update would be stale.
+
+```
+Tab A connects     server: A ─▶ welcome "Investigator-13"     all: ["13"]
+Tab B connects     server: B ─▶ welcome "Investigator-25"     all: ["13", "25"]
+Tab B closes       server: deletes B                          all: ["13"]
+```

@@ -79,27 +79,88 @@ const server = app.listen(PORT, () => {
 //   3. From now on the same TCP connection carries WebSocket messages, not HTTP.
 const wss = new WebSocketServer({ server, path: "/ws" });
 
+// ---------------------------------------------------------------------------
+// NEW (Exercise 7, Demo 3): who is connected (presence)
+// ---------------------------------------------------------------------------
+// THEORY: this Map is the ONE true list of connected users (the "source of truth").
+// It lives in the server's memory, because only the server sees every connection.
+// A browser tab only knows about itself, so it cannot build this list on its own.
+//
+//   key   = the socket (the open line to one tab)
+//   value = the display name we gave that tab, e.g. "Investigator-42"
+//
+// One tab = one connection = one entry. Two tabs in the same browser are two users here.
+// Memory only: if the server restarts, the Map is empty and every tab gets a new name.
+const connectedNames = new Map();
+
+// Makes a random name like "Investigator-42" (a number from 10 to 99).
+// The loop tries again if the name is already taken, so two tabs never share a name.
+// (90 possible numbers are plenty for this exercise.)
+function makeUniqueName() {
+  const taken = new Set(connectedNames.values());
+  let name;
+  do {
+    const number = Math.floor(Math.random() * 90) + 10; // 10..99
+    name = `Investigator-${number}`;
+  } while (taken.has(name));
+  return name;
+}
+
+// Sends one message to ONE tab.
+// A WebSocket only carries text, so the object is turned into a JSON string.
+// readyState check: never send to a socket that is already closing or closed.
+function sendTo(socket, message) {
+  if (socket.readyState === socket.OPEN) {
+    socket.send(JSON.stringify(message));
+  }
+}
+
+// Sends the current list of names to EVERY connected tab ("broadcast").
+// Called whenever the list changes: someone joined or someone left.
+// We always send the WHOLE list, not "X joined", so a tab can simply replace what it had.
+function broadcastPresence() {
+  const message = { type: "presence-updated", names: [...connectedNames.values()] };
+  for (const socket of connectedNames.keys()) {
+    sendTo(socket, message);
+  }
+  console.log(`[ws] presence – ${message.names.length} online: ${message.names.join(", ")}`);
+}
+
 // "connection" runs ONCE for every browser tab that connects.
 // `socket` = the open line to THAT one tab (each tab gets its own socket object).
 wss.on("connection", (socket, request) => {
-  console.log(`[ws] open    – a client connected from ${request.socket.remoteAddress}`);
+  // NEW (Demo 3): give this connection a name and remember it.
+  const name = makeUniqueName();
+  connectedNames.set(socket, name);
+  console.log(`[ws] open    – ${name} connected from ${request.socket.remoteAddress}`);
+
+  // NEW (Demo 3): step 1, tell ONLY this tab which name it got ("welcome").
+  // Step 2, tell EVERYONE (including this tab) the new list of names.
+  sendTo(socket, { type: "welcome", name });
+  broadcastPresence();
 
   // "message" runs every time THIS tab sends something.
   // `data` arrives as raw bytes (a Buffer), so we turn it into text first.
   socket.on("message", (data) => {
     const text = data.toString();
-    console.log(`[ws] message – received: "${text}"`);
+    console.log(`[ws] message – ${name} sent: "${text}"`);
 
-    // Demo 2: answer exactly once. socket.send() goes ONLY to this tab.
-    // (Demo 6 will send to every connected tab: a "broadcast".)
-    socket.send(`Server got your message: "${text}"`);
+    // CHANGED (Demo 3): the Demo 2 echo reply was removed. The client does not send
+    // anything yet. Demo 4 adds real client messages (request-state, toggle-bookmark).
   });
 
   // "close" runs when the connection ends, for any reason:
   // the tab was closed or reloaded, the client called close(), or the network died.
   // code 1000 = normal close, 1001 = "going away" (tab closed), 1006 = no close frame (dropped).
   socket.on("close", (code, reason) => {
-    console.log(`[ws] close   – code ${code}${reason.length ? `, reason "${reason}"` : ""}`);
+    console.log(
+      `[ws] close   – ${name}, code ${code}${reason.length ? `, reason "${reason}"` : ""}`,
+    );
+
+    // NEW (Demo 3): this user is gone. Remove the entry FIRST, then tell everyone
+    // who is left. If we forgot this, the name would stay in every list forever.
+    connectedNames.delete(socket);
+    broadcastPresence();
   });
 
   // "error" = something went wrong on this one connection (for example broken data).
