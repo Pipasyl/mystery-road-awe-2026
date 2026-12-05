@@ -134,10 +134,12 @@ wss.on("connection", (socket, request) => {
         session.sendState(socket);
         console.log(`[ws] ${name} asked for the state -> sent [${session.bookmarkList()}]`);
         break;
-      case "toggle-bookmark":
-        // Updates the shared bookmark set and broadcasts it in Demo 6.
-        console.log(`[ws] ${name} toggled ${message.evidenceId} (handled in Demo 6)`);
+      case "toggle-bookmark": {
+        // NEW (Demo 6): update the shared set and broadcast it to every tab.
+        const bookmarks = session.toggleBookmark(message.evidenceId);
+        console.log(`[ws] ${name} toggled ${message.evidenceId} -> [${bookmarks}]`);
         break;
+      }
       default: {
         // Exhaustiveness check: if protocol.ts gets a new ClientMessage type and we
         // forget a case above, `message` is not `never` here and TypeScript shows an error.

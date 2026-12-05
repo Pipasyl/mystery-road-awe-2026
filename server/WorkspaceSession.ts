@@ -65,6 +65,25 @@ export class WorkspaceSession {
     this.sendTo(socket, { type: "workspace-state", bookmarks: this.bookmarkList() });
   }
 
+  // NEW (Demo 6): one tab clicked a bookmark button.
+  // Step 1: change the ONE true set on the server:
+  //         id already in the set -> remove it, not in the set -> add it.
+  // Step 2: send the COMPLETE new set to EVERY tab, the sender included.
+  //         Every tab replaces its copy, so all tabs end up showing the same list.
+  // Returns the new list (index.ts uses it for the log line).
+  // NOTE: evidenceId is not checked yet (does it exist in the case data?). Demo 9.
+  toggleBookmark(evidenceId: string): string[] {
+    if (this.bookmarks.has(evidenceId)) {
+      this.bookmarks.delete(evidenceId);
+    } else {
+      this.bookmarks.add(evidenceId);
+    }
+
+    const bookmarks = this.bookmarkList();
+    this.broadcast({ type: "bookmarks-updated", bookmarks }); // the ONE broadcast loop
+    return bookmarks;
+  }
+
   // Read-only copy of the bookmark ids, for messages and logs.
   // [...set] makes a NEW array, so nobody outside can change the Set through it.
   bookmarkList(): string[] {

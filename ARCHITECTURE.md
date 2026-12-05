@@ -244,3 +244,29 @@ Tab B closes       server: deletes B                          all: ["13"]
 - A `Set` fits bookmarks: an id is in it or not, never twice.
 - **Memory only:** a restart empties both the names and the bookmarks.
 - **Late joiner:** tab B joining after bookmarks exist gets them at once in `workspace-state`.
+
+## Live bookmark updates (Exercise 7, Demo 6)
+
+The socket moved from `LiveConnection` into `components/useWorkspaceSocket.ts`, called once by
+`BookmarkProvider`, so it stays open on every page (stars are clicked on the Evidence page).
+`useBookmarks()` still returns `{ bookmarkedIds, toggleBookmark }`, so `EvidenceCard`,
+`WorkspacePage` and `DashboardPage` did not change.
+
+One toggle, step by step:
+
+1. **Click** – `EvidenceCard` calls `toggleBookmark("E14")` (from `useBookmarks()`).
+2. **Client message** – `BookmarkProvider` calls `send({ type: "toggle-bookmark", evidenceId })`;
+   `useWorkspaceSocket` sends it as JSON if the socket is open. No local state change.
+3. **Server update** – `index.ts` receives it, `session.toggleBookmark("E14")` adds or removes the
+   id in the `Set`.
+4. **Broadcast** – the session sends `{ type: "bookmarks-updated", bookmarks: [...] }` to every
+   tab, the sender included.
+5. **React state** – each tab's `useWorkspaceSocket` calls `setServerBookmarks(...)`.
+6. **UI** – `bookmarkedIds = serverBookmarks ?? []` is derived in `BookmarkProvider`; the star,
+   the Workspace list and the Dashboard count re-render in every tab, without a reload.
+
+- **Whole set, not operations:** each message carries the complete list, so a tab only replaces
+  its copy. Nothing to apply in order, nothing to merge.
+- **Not optimistic:** the clicking tab waits for its own broadcast, so every tab shows exactly what
+  the server holds (a few milliseconds on localhost).
+- **localStorage:** no longer used for bookmarks; the server is the source of truth.

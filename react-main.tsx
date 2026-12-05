@@ -2,7 +2,7 @@ import { StrictMode } from "react"; // TEMPORARY (Demo 1): wrapper that double-c
 import { createRoot } from "react-dom/client";
 import App from "./App";
 import { HashRouter } from "react-router";
-import { loadBookmarksFromStorage } from "./api";
+// CHANGED (Exercise 7, Demo 6): loadBookmarksFromStorage is no longer imported.
 // CHANGED: the 3 old loaders (core, evidence, timeline) are no longer imported.
 
 // The ONE allowed place that touches the page directly: React needs a start element.
@@ -11,9 +11,9 @@ if (!rootElement) throw new Error("#react-root not found in react.html");
 
 const root = createRoot(rootElement);
 
-// Still needed: the bookmarks live in localStorage, not in the backend,
-// and BookmarkProvider reads them from state.ts on its first draw.
-loadBookmarksFromStorage();
+// CHANGED (Exercise 7, Demo 6): bookmarks are no longer read from localStorage here.
+// They are shared between tabs now and come from the WebSocket server
+// (BookmarkProvider -> useWorkspaceSocket -> "workspace-state").
 
 // CHANGED: the app is drawn right away. Before, we waited here until 3 loaders had
 // finished (the "pending" counter and "Loading case data…"). Now every page fetches
