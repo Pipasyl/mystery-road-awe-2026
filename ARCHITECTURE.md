@@ -171,3 +171,26 @@ Browser tab A                                  Server (ws, same Node process)
    pushes the new set to tab A and tab B. Nobody has to ask "anything new?".
 5. **No status codes.** A WebSocket message is plain text. That is why Demo 4 adds our own
    `type` field to say what each message means.
+
+## Minimal WebSocket lifecycle (Exercise 7, Demo 2)
+
+**Run it:** terminal 1 `node server/index.js` (REST + WebSocket on port 3001), terminal 2
+`npm run dev`, then open the Workspace. Open DevTools: Console for the `[ws]` logs, Network → WS →
+`ws` → Messages for the frames.
+
+| File                           | Role                                                                   |
+| ------------------------------ | ---------------------------------------------------------------------- |
+| `server/index.js`              | `WebSocketServer` on the same HTTP server as Express, path `/ws`       |
+| `vite.config.ts`               | proxy `/ws` to port 3001 with `ws: true` (one origin, like `/api`)     |
+| `workspace/LiveConnection.tsx` | opens the socket in an effect, sends one message, shows status + reply |
+
+| Event     | Browser (`LiveConnection`)                   | Server (`server/index.js`)              |
+| --------- | -------------------------------------------- | --------------------------------------- |
+| `open`    | status "Connected", now allowed to `send()`  | `connection`: a new socket for this tab |
+| `message` | shows the server reply                       | logs the text and answers once          |
+| `error`   | logged only, the browser gives no details    | logged, keeps the process alive         |
+| `close`   | "Disconnected" if it was open, else "failed" | logs the close code and reason          |
+
+Close codes seen while testing: **1000** = deliberate close (cleanup or client `close()`),
+**1001** = tab closed or reloaded, **1006** = no close message at all (server stopped, network lost
+or never connected).

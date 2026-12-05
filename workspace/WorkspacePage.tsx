@@ -3,6 +3,7 @@ import { useBookmarks } from "../components/BookmarkContext";
 import { useFetch } from "../components/useFetch"; // NEW: replaces useState + useEffect
 import ViewSection from "../components/ViewSection";
 import { HypothesisForm } from "./HypothesisForm";
+import { LiveConnection } from "./LiveConnection"; // NEW (Exercise 7, Demo 2)
 import type { Note } from "./Note";
 
 type WorkspacePageProps = {
@@ -22,6 +23,8 @@ export function WorkspacePage({ notes }: WorkspacePageProps) {
 
   return (
     <ViewSection title="Investigator Workspace">
+      {/* NEW (Exercise 7, Demo 2): opens the WebSocket and shows its status. */}
+      <LiveConnection />
       <div className="workspace-grid">
         <div className="workspace-col">
           <h3>Bookmarked Evidence</h3>

@@ -9,6 +9,10 @@ export default defineConfig({
   server: {
     proxy: {
       "/api/": "http://localhost:3001",
+      // NEW (Exercise 7, Demo 2): the same idea for the WebSocket.
+      // ws: true tells Vite to also pass on the "Upgrade: websocket" handshake,
+      // so the browser connects to ws://localhost:5173/ws and Vite forwards it to 3001.
+      "/ws": { target: "ws://localhost:3001", ws: true },
     },
   },
 });

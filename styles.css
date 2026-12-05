@@ -842,3 +842,30 @@ a:focus-visible {
     display: block;
   }
 }
+
+/* NEW (Exercise 7, Demo 2): WebSocket connection status in the Workspace */
+.live-connection {
+  margin-bottom: 1rem;
+}
+
+.live-status {
+  display: inline-block;
+  padding: 0.1em 0.6em;
+  border-radius: 999px;
+  font-weight: 600;
+  font-size: 0.9em;
+  color: #fff;
+}
+
+.live-status-connecting {
+  background: var(--color-warn);
+}
+
+.live-status-open {
+  background: var(--color-ok);
+}
+
+.live-status-closed,
+.live-status-failed {
+  background: var(--color-critical);
+}
