@@ -270,3 +270,40 @@ One toggle, step by step:
 - **Not optimistic:** the clicking tab waits for its own broadcast, so every tab shows exactly what
   the server holds (a few milliseconds on localhost).
 - **localStorage:** no longer used for bookmarks; the server is the source of truth.
+
+## Why bookmarks are easy to synchronize (Exercise 7, Demo 7)
+
+**Bookmarks are set-like state.** For every evidence id there are only two possible facts:
+_in the set_ or _not in the set_. The server stores exactly that (`Set<string>` in
+`WorkspaceSession`), and every change touches **one id only**.
+
+- **Different items never conflict.** Tab A toggles E03 while tab B toggles E07: each toggle
+  changes only its own id, so the result is the same in either order (`[E03, E07]`).
+- **No partial edits.** An id cannot be "half bookmarked". Compare a shared text note: two people
+  edit different words of the same text, and "keep the latest text" deletes one person's work.
+- **Same item at the same moment:** Node handles one message at a time, so the two toggles are
+  applied one after the other: the first adds the id, the second removes it. Every tab ends up with
+  the same list (no corruption), but both users may have meant "add". Toggle = "flip", and two flips
+  cancel out. Fix if needed: send the intent instead (`set-bookmark` with `bookmarked: true`),
+  which gives the same result no matter how often or in which order it arrives.
+
+**The UI only shows the server's set.** There is no bookmark `useState` in the browser any more:
+
+```
+server Set ─▶ bookmarks-updated ─▶ setServerBookmarks (useWorkspaceSocket)
+          ─▶ bookmarkedIds = serverBookmarks ?? [] (derived in BookmarkProvider, no own state)
+          ─▶ star on EvidenceCard, Workspace list, Dashboard count
+```
+
+- A click only **sends** a message; the star changes when the broadcast comes back.
+- A change made **without any browser** (`npm run toggle-demo -- E05`) shows up in every open tab.
+- The server decides **which** ids are bookmarked. The Workspace list order comes from the
+  evidence list (`evidence.filter(...)`), so it is the same in every tab whatever the click order.
+
+**Demo commands** (server running, Workspace open in a browser):
+
+| Command                                | Shows                                        |
+| -------------------------------------- | -------------------------------------------- |
+| `npm run toggle-demo -- E05`           | the browser follows a change it did not make |
+| `npm run toggle-demo -- --two E03 E07` | different items at the same time: both stay  |
+| `npm run toggle-demo -- --race E05`    | same item at the same time: the flips cancel |
