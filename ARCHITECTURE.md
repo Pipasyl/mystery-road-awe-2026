@@ -77,7 +77,7 @@ components/         ViewSection, EmptyState, UI (Badge, Button, StatCard),
 public/data/locations.json          the data, a plain file
         │  readFile + JSON.parse
         ▼
-server/index.js                     GET /api/locations (also ?delay, ?error, ?empty)
+server/index.ts                     GET /api/locations (also ?delay, ?error, ?empty)
         │  http://localhost:3001
         ▼
 vite.config.ts proxy                "/api/" is forwarded, so the browser sees one origin
@@ -125,7 +125,7 @@ line where either side can talk whenever it wants".
 ### Step by step: one `fetch()` request (Exercise 6, locations)
 
 ```
-Browser (LocationsTab)                         Server (server/index.js, port 3001)
+Browser (LocationsTab)                         Server (server/index.ts, port 3001)
    │ 1. useFetch runs its effect
    │ 2. getLocations() calls fetch("/api/locations")
    │ ── GET /api/locations ──────────────────────────▶ 3. Express finds the route,
@@ -174,17 +174,17 @@ Browser tab A                                  Server (ws, same Node process)
 
 ## Minimal WebSocket lifecycle (Exercise 7, Demo 2)
 
-**Run it:** terminal 1 `node server/index.js` (REST + WebSocket on port 3001), terminal 2
+**Run it:** terminal 1 `npm run server` (REST + WebSocket on port 3001), terminal 2
 `npm run dev`, then open the Workspace. Open DevTools: Console for the `[ws]` logs, Network → WS →
 `ws` → Messages for the frames.
 
 | File                           | Role                                                                   |
 | ------------------------------ | ---------------------------------------------------------------------- |
-| `server/index.js`              | `WebSocketServer` on the same HTTP server as Express, path `/ws`       |
+| `server/index.ts`              | `WebSocketServer` on the same HTTP server as Express, path `/ws`       |
 | `vite.config.ts`               | proxy `/ws` to port 3001 with `ws: true` (one origin, like `/api`)     |
 | `workspace/LiveConnection.tsx` | opens the socket in an effect, sends one message, shows status + reply |
 
-| Event     | Browser (`LiveConnection`)                   | Server (`server/index.js`)              |
+| Event     | Browser (`LiveConnection`)                   | Server (`server/index.ts`)              |
 | --------- | -------------------------------------------- | --------------------------------------- |
 | `open`    | status "Connected", now allowed to `send()`  | `connection`: a new socket for this tab |
 | `message` | shows the server reply                       | logs the text and answers once          |
@@ -197,7 +197,7 @@ or never connected).
 
 ## Client identity and presence (Exercise 7, Demo 3)
 
-- **Where the list lives:** `connectedNames`, a `Map` in `server/index.js` (socket → name). Only the
+- **Where the list lives:** `connectedNames`, a `Map` in `server/index.ts` (socket → name). Only the
   server sees every connection, so only the server can know who is online. Each tab shows a copy.
 - **Join:** the server picks a unique `Investigator-NN`, stores it, sends `welcome` to that tab
   only, then broadcasts `presence-updated` (the complete list) to every tab.
@@ -210,3 +210,19 @@ Tab A connects     server: A ─▶ welcome "Investigator-13"     all: ["13"]
 Tab B connects     server: B ─▶ welcome "Investigator-25"     all: ["13", "25"]
 Tab B closes       server: deletes B                          all: ["13"]
 ```
+
+## Typed message protocol (Exercise 7, Demo 4)
+
+- **One file, two users:** `protocol.ts` (project root) holds `ClientMessage` and `ServerMessage`.
+  `workspace/LiveConnection.tsx` and `server/index.ts` both use `import type` from it.
+- **Why the server became `.ts`:** to import the same types. Node 24 runs `.ts` by stripping the
+  types (no build step): `npm run server`. `server/tsconfig.json` adds Node types and only allows
+  syntax that can be stripped.
+- **Proof:** renaming `names` to `users` in `protocol.ts` makes `npm run typecheck` fail in
+  `LiveConnection.tsx` AND in `server/index.ts`. Without the shared file, each side would keep its
+  own copy and the mismatch would only show up at runtime, as a message that silently does nothing.
+- **Discriminated union:** every message has a fixed `type`. `switch (message.type)` lets
+  TypeScript know the exact shape in each `case`; a `default` with `const x: never = message`
+  makes a forgotten new type a compile error.
+- **Types are not validation:** `JSON.parse(text) as ClientMessage` checks nothing at runtime.
+  Today the server only ignores non-JSON and unknown types; full validation is Demo 9.

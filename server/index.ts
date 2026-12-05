@@ -2,7 +2,14 @@ import express from "express";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { WebSocketServer } from "ws"; // NEW (Exercise 7): the WebSocket library for Node
+import { WebSocketServer, type WebSocket } from "ws"; // NEW (Exercise 7): WebSocket library
+// NEW (Exercise 7, Demo 4): the SAME message types the browser uses (one shared file).
+// "import type" = only types, removed completely when Node runs this file.
+import type { ClientMessage, ServerMessage } from "../protocol";
+
+// CHANGED (Exercise 7, Demo 4): this file was index.js and is now index.ts, so the
+// server can use the shared protocol types. Node 24 runs .ts files directly: it strips
+// the types away before running, no build step. Start it with: npm run server
 
 // THEORY: the backend does not make up data. It reads the same JSON files the
 // app loaded before and sends them out. It only gives data (GET), it never changes it.
@@ -37,7 +44,7 @@ app.use("/api", (req, res, next) => {
 });
 
 // Builds one GET route from a file name.
-function makeRoute(name) {
+function makeRoute(name: string) {
   app.get(`/api/${name}`, async (req, res) => {
     try {
       const text = await readFile(path.join(DATA_DIR, `${name}.json`), "utf-8");
@@ -91,14 +98,15 @@ const wss = new WebSocketServer({ server, path: "/ws" });
 //
 // One tab = one connection = one entry. Two tabs in the same browser are two users here.
 // Memory only: if the server restarts, the Map is empty and every tab gets a new name.
-const connectedNames = new Map();
+// CHANGED (Demo 4): the Map now has types: socket -> name.
+const connectedNames = new Map<WebSocket, string>();
 
 // Makes a random name like "Investigator-42" (a number from 10 to 99).
 // The loop tries again if the name is already taken, so two tabs never share a name.
 // (90 possible numbers are plenty for this exercise.)
 function makeUniqueName() {
   const taken = new Set(connectedNames.values());
-  let name;
+  let name: string;
   do {
     const number = Math.floor(Math.random() * 90) + 10; // 10..99
     name = `Investigator-${number}`;
@@ -109,7 +117,9 @@ function makeUniqueName() {
 // Sends one message to ONE tab.
 // A WebSocket only carries text, so the object is turned into a JSON string.
 // readyState check: never send to a socket that is already closing or closed.
-function sendTo(socket, message) {
+// CHANGED (Demo 4): `message: ServerMessage` means TypeScript only accepts messages
+// that exist in protocol.ts. A typo like { type: "welcom" } or a missing field is an error.
+function sendTo(socket: WebSocket, message: ServerMessage) {
   if (socket.readyState === socket.OPEN) {
     socket.send(JSON.stringify(message));
   }
@@ -119,7 +129,10 @@ function sendTo(socket, message) {
 // Called whenever the list changes: someone joined or someone left.
 // We always send the WHOLE list, not "X joined", so a tab can simply replace what it had.
 function broadcastPresence() {
-  const message = { type: "presence-updated", names: [...connectedNames.values()] };
+  const message: ServerMessage = {
+    type: "presence-updated",
+    names: [...connectedNames.values()],
+  };
   for (const socket of connectedNames.keys()) {
     sendTo(socket, message);
   }
@@ -143,10 +156,38 @@ wss.on("connection", (socket, request) => {
   // `data` arrives as raw bytes (a Buffer), so we turn it into text first.
   socket.on("message", (data) => {
     const text = data.toString();
-    console.log(`[ws] message – ${name} sent: "${text}"`);
+    console.log(`[ws] message – ${name} sent: ${text}`);
 
-    // CHANGED (Demo 3): the Demo 2 echo reply was removed. The client does not send
-    // anything yet. Demo 4 adds real client messages (request-state, toggle-bookmark).
+    // NEW (Demo 4): read the text as a ClientMessage.
+    // WARNING: `as ClientMessage` is only a promise to TypeScript, NOT a check.
+    // Any program can connect and send anything, so in Demo 9 this becomes real
+    // runtime validation (bad JSON, unknown type, unknown evidence id).
+    let message: ClientMessage;
+    try {
+      message = JSON.parse(text) as ClientMessage;
+    } catch {
+      console.warn(`[ws] ignored – ${name} sent text that is not JSON`);
+      return; // ignore it, never crash the server because of one bad message
+    }
+
+    // The switch on `type` = the discriminated union at work. Inside each case,
+    // TypeScript knows the exact shape (e.g. only "toggle-bookmark" has evidenceId).
+    switch (message.type) {
+      case "request-state":
+        // Answered with the shared bookmark list in Demo 5.
+        console.log(`[ws] ${name} asked for the current state (handled in Demo 5)`);
+        break;
+      case "toggle-bookmark":
+        // Updates the shared bookmark set and broadcasts it in Demo 6.
+        console.log(`[ws] ${name} toggled ${message.evidenceId} (handled in Demo 6)`);
+        break;
+      default: {
+        // Exhaustiveness check: if protocol.ts gets a new ClientMessage type and we
+        // forget a case above, `message` is not `never` here and TypeScript shows an error.
+        const unknownMessage: never = message;
+        console.warn(`[ws] ignored – unknown message type from ${name}`, unknownMessage);
+      }
+    }
   });
 
   // "close" runs when the connection ends, for any reason:

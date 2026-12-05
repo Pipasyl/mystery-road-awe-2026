@@ -1,0 +1,16 @@
+// NEW (Exercise 7, Demo 4): type-checking settings for the Node server only.
+// The browser code keeps using the root tsconfig.json (DOM + Vite types).
+// The server gets Node types instead, and still sees the shared ../protocol.ts.
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "lib": ["ES2022"],
+    "types": ["node"],
+    // Node runs .ts by STRIPPING types only. These two options make TypeScript
+    // refuse syntax that cannot simply be stripped (e.g. enum), and require
+    // `import type` for type-only imports, so the file always runs under Node.
+    "verbatimModuleSyntax": true,
+    "erasableSyntaxOnly": true
+  },
+  "include": ["*.ts", "../protocol.ts"]
+}

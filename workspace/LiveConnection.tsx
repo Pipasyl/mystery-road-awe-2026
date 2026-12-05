@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+// NEW (Demo 4): the shared protocol. The server imports the very same file.
+import type { ServerMessage } from "../protocol";
 
 // ---------------------------------------------------------------------------
 // NEW (Exercise 7, Demo 2): minimal WebSocket client
@@ -15,11 +17,8 @@ import { useEffect, useState } from "react";
 // Now the server speaks first: it sends this tab its name ("welcome") and then the
 // list of everyone online ("presence-updated"), again whenever someone joins or leaves.
 
-// NEW (Demo 3): the two messages the server can send right now.
-// Each one has a "type" field, so we can tell them apart with a switch.
-// (Temporary, local to this file. Demo 4 moves these into one shared protocol file.)
-type PresenceMessage =
-  { type: "welcome"; name: string } | { type: "presence-updated"; names: string[] };
+// CHANGED (Demo 4): the local PresenceMessage type from Demo 3 is gone.
+// All message shapes now come from protocol.ts (ServerMessage), shared with the server.
 
 // The 4 states the user can see.
 // "failed" is not the same as "closed":
@@ -85,9 +84,11 @@ export function LiveConnection() {
 
       // CHANGED (Demo 3): the text is JSON now. Turning it back into an object can fail
       // (broken text), so it is wrapped in try/catch: one bad message must not crash the page.
-      let message: PresenceMessage;
+      // `as ServerMessage` is a promise to TypeScript, not a check. We trust our own
+      // server here; the server is the side that must really validate (Demo 9).
+      let message: ServerMessage;
       try {
-        message = JSON.parse(event.data) as PresenceMessage;
+        message = JSON.parse(event.data) as ServerMessage;
       } catch {
         console.warn("[ws] ignored a message that is not valid JSON");
         return;
@@ -104,6 +105,17 @@ export function LiveConnection() {
           // COMPLETE list, so we simply replace the old one (no adding/removing by hand).
           setOnlineNames(message.names);
           break;
+        // NEW (Demo 4): the protocol has two more server messages. The bookmark
+        // state is wired up in Demo 5 (workspace-state) and Demo 6 (bookmarks-updated).
+        case "workspace-state":
+        case "bookmarks-updated":
+          break;
+        default: {
+          // Exhaustiveness check: if a new ServerMessage type is added to protocol.ts
+          // and no case handles it, TypeScript reports an error on this line.
+          const unknownMessage: never = message;
+          console.warn("[ws] ignored an unknown message type", unknownMessage);
+        }
       }
     });
 
