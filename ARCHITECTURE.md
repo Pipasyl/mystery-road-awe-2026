@@ -105,3 +105,69 @@ LocationsList  ->  screen           the 6 location cards
   a failure, so it must not look like an error.
 - **One thing I would do differently:** add a "Try again" button to the error screen. Today the
   user has to reload the whole page, and the message does not say why it failed.
+
+## HTTP request-response vs. WebSocket (Exercise 7, Demo 1)
+
+Example from Exercise 6: `getLocations()` in `backendApi.ts` calls `fetch("/api/locations")`.
+Example for Exercise 7: the Workspace opens one WebSocket to share bookmarks between tabs.
+
+|                                          | `fetch()` (Exercise 6)                                                                                                     | WebSocket (Exercise 7)                                                                                                   |
+| ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| **Who can send data**                    | Only the browser starts. It sends a request, the server answers once. The server can never speak first.                    | Both sides, at any time. The browser sends `toggle-bookmark`, the server pushes `bookmarks-updated` without being asked. |
+| **How long the connection lives**        | One request and one answer, then it is done (the TCP socket may be reused by the browser, but the conversation is over).   | It opens once (HTTP handshake, then "upgrade") and stays open until one side closes it or the network drops.             |
+| **How the client learns about a change** | It does not, unless it asks again: reload, refetch, or polling every few seconds. Until then the screen can show old data. | The server pushes a message the moment the change happens. The client only listens (`onmessage`) and updates state.      |
+| **Message format**                       | HTTP method, URL, headers, status code (200, 500…) and a body.                                                             | Plain text frames with no status code. We define our own JSON messages with a `type` field (Demo 4).                     |
+| **When it fits**                         | Case data that does not change while you look at it: case, people, locations, evidence, timeline.                          | Shared state that other people change while you look at it: bookmarks and presence in the Workspace.                     |
+
+**In one sentence:** `fetch()` is "ask and wait for one answer"; a WebSocket is "an open phone
+line where either side can talk whenever it wants".
+
+### Step by step: one `fetch()` request (Exercise 6, locations)
+
+```
+Browser (LocationsTab)                         Server (server/index.js, port 3001)
+   │ 1. useFetch runs its effect
+   │ 2. getLocations() calls fetch("/api/locations")
+   │ ── GET /api/locations ──────────────────────────▶ 3. Express finds the route,
+   │                                                     reads locations.json
+   │ ◀──────────────────── 200 OK + JSON body ──────── 4. res.json(...) sends ONE answer
+   │ 5. res.ok is checked, res.json() parses the body
+   │ 6. setState -> React draws the 6 cards
+   ▼ 7. The exchange is over. If someone changes the data on the
+        server now, this browser does not know until it asks again.
+```
+
+1. **The browser always starts.** Nothing happens until our code calls `fetch()`.
+2. **One question, one answer.** The server answers exactly once, with a status code (200, 500…).
+3. **Then it ends.** The server keeps no "open line" to this tab, so it has no way to say
+   "something changed". The browser has to ask again: reload, refetch, or polling (asking every
+   few seconds, usually getting "nothing new").
+
+### Step by step: one WebSocket connection (Exercise 7, bookmarks)
+
+```
+Browser tab A                                  Server (ws, same Node process)
+   │ 1. new WebSocket("ws://…/ws")
+   │ ── HTTP GET + "Upgrade: websocket" ─────────────▶ 2. Server agrees
+   │ ◀──────────── 101 Switching Protocols ─────────── (the HTTP part is finished)
+   │ 3. "open" event: the line stays OPEN from now on
+   │
+   │ ◀──────────── { type: "workspace-state" } ─────── 4. Server sends first, without being asked
+   │
+   │ ── { type: "toggle-bookmark", evidenceId } ─────▶ 5. Server updates its bookmark set
+   │ ◀──────────── { type: "bookmarks-updated" } ───── 6. Server pushes to EVERY open tab
+   │                                                     (tab B gets it too, with no reload)
+   │        … the line stays open, either side can talk at any time …
+   ▼ 7. "close" event: tab closed, server stopped, or network lost
+```
+
+1. **It starts as HTTP.** The first request is a normal HTTP GET with an `Upgrade` header. The
+   server answers `101 Switching Protocols`. From then on the same TCP connection carries
+   WebSocket frames, not HTTP.
+2. **It stays open.** One connection lives as long as the tab is open (or until a close/error).
+3. **Both sides can talk.** The browser sends messages with `socket.send(...)`. The server can
+   send at any moment, and the browser receives them in `onmessage`.
+4. **The client learns about changes by listening.** When tab A toggles a bookmark, the server
+   pushes the new set to tab A and tab B. Nobody has to ask "anything new?".
+5. **No status codes.** A WebSocket message is plain text. That is why Demo 4 adds our own
+   `type` field to say what each message means.
