@@ -11,11 +11,13 @@ import type { ConnectionStatus } from "../components/useWorkspaceSocket";
 // Context and draws it. No effect, no socket, no state of its own.
 
 // Text for each status (the colour classes live in styles.css).
+// CHANGED (Demo 8): the four states the exercise asks for, in words for the user.
+// The warning text and the "Try again" button are in ConnectionBanner (shown on every page).
 const STATUS_LABEL: Record<ConnectionStatus, string> = {
   connecting: "Connecting…",
-  open: "Connected",
-  closed: "Disconnected",
-  failed: "Connection failed",
+  live: "Live",
+  reconnecting: "Reconnecting…",
+  disconnected: "Disconnected",
 };
 
 export function LiveConnection() {

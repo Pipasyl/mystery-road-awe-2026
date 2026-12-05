@@ -861,12 +861,16 @@ a:focus-visible {
   background: var(--color-warn);
 }
 
-.live-status-open {
+/* CHANGED (Demo 8): status names live / reconnecting / disconnected */
+.live-status-live {
   background: var(--color-ok);
 }
 
-.live-status-closed,
-.live-status-failed {
+.live-status-reconnecting {
+  background: var(--color-warn);
+}
+
+.live-status-disconnected {
   background: var(--color-critical);
 }
 
@@ -891,4 +895,33 @@ a:focus-visible {
 .presence-list .presence-me {
   border-color: var(--color-accent);
   font-weight: 600;
+}
+
+/* NEW (Exercise 7, Demo 8): offline banner on every page + disabled star buttons */
+.connection-banner {
+  margin-bottom: 1rem;
+  padding: 0.6rem 0.9rem;
+  border-radius: var(--radius);
+  border: 1px solid;
+}
+
+.connection-banner-reconnecting {
+  background: #fdf4e3;
+  border-color: #efd8a8;
+  color: var(--color-warn);
+}
+
+.connection-banner-disconnected {
+  background: #fbeae8;
+  border-color: #f0c4bd;
+  color: var(--color-critical);
+}
+
+.connection-retry {
+  margin-left: 0.75rem;
+}
+
+.bookmark-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
 }

@@ -4,6 +4,7 @@ import DashboardPage from "./dashboard/DashboardPage";
 import Header from "./shell/Header";
 import ViewSection from "./components/ViewSection";
 import { BookmarkProvider } from "./components/BookmarkProvider";
+import { ConnectionBanner } from "./components/ConnectionBanner"; // NEW (Exercise 7, Demo 8)
 import PeoplePage from "./people-locations/PeoplePage";
 import PeopleTab from "./people-locations/PeopleTab";
 import LocationsTab from "./people-locations/LocationsTab";
@@ -86,6 +87,8 @@ export default function App() {
       <main id="app" className="app-main">
         {/* Every page inside the Provider can read the bookmarks with useBookmarks(). */}
         <BookmarkProvider>
+          {/* NEW (Exercise 7, Demo 8): warning on every page while the live connection is down. */}
+          <ConnectionBanner />
           {/* The router picks the first route whose path fits the address. */}
           <Routes>
             <Route path="/" element={<DashboardPage onViewChange={handleViewChange} />} />

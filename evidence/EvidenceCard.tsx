@@ -12,7 +12,8 @@ type EvidenceCardProps = {
 
 export function EvidenceCard({ ev, onAddNote }: EvidenceCardProps) {
   // NEW: read the bookmark list and the toggle function straight from Context.
-  const { bookmarkedIds, toggleBookmark } = useBookmarks();
+  // CHANGED (Exercise 7, Demo 8): + canToggle (false while the live connection is down).
+  const { bookmarkedIds, toggleBookmark, canToggle } = useBookmarks();
   const isBookmarked = bookmarkedIds.includes(ev.id);
 
   // Local state: the text being typed is only needed by THIS card.
@@ -34,6 +35,10 @@ export function EvidenceCard({ ev, onAddNote }: EvidenceCardProps) {
         onClick={() => toggleBookmark(ev.id)}
         className={"bookmark-btn " + (isBookmarked ? "active" : "")}
         aria-label={"Toggle bookmark for " + ev.title}
+        // NEW (Demo 8): offline, the button is switched off (greyed, not clickable) and the
+        // tooltip says why. The star still shows the last known state.
+        disabled={!canToggle}
+        title={canToggle ? undefined : "Bookmarks can't be changed while disconnected"}
       >
         <span className="bookmark-icon">{isBookmarked ? "★" : "☆"}</span>
       </button>

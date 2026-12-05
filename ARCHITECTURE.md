@@ -307,3 +307,27 @@ server Set ─▶ bookmarks-updated ─▶ setServerBookmarks (useWorkspaceSocke
 | `npm run toggle-demo -- E05`           | the browser follows a change it did not make |
 | `npm run toggle-demo -- --two E03 E07` | different items at the same time: both stay  |
 | `npm run toggle-demo -- --race E05`    | same item at the same time: the flips cancel |
+
+## Disconnect and reconnect (Exercise 7, Demo 8)
+
+```
+Connecting… ─open─▶ Live ─connection lost─▶ Reconnecting… ─(2 s, one retry)─┬─open─▶ Live
+                                                                              └─fails─▶ Disconnected
+Disconnected ─"Try again" button─▶ Connecting… ─open─▶ Live
+```
+
+| Where                              | What                                                                                        |
+| ---------------------------------- | ------------------------------------------------------------------------------------------- |
+| `components/useWorkspaceSocket.ts` | statuses, ONE retry after `RECONNECT_DELAY_MS`, `request-state` on reconnect, `reconnect()` |
+| `components/BookmarkProvider.tsx`  | derives `canToggle` (live only) and `bookmarksMayBeOutdated`                                |
+| `components/ConnectionBanner.tsx`  | warning on every page while not live, "Try again" when disconnected                         |
+| `evidence/EvidenceCard.tsx`        | star button `disabled` while not live, tooltip says why                                     |
+| `workspace/LiveConnection.tsx`     | status pill: Connecting… / Live / Reconnecting… / Disconnected                              |
+
+- **Ask, don't assume:** after reconnecting, the client sends `request-state`. Tested: tab showed
+  E05, the server restarted (memory empty), the reconnect replaced the list with `[]`.
+- **While offline:** the last known bookmarks stay visible, marked "may be out of date" (an empty
+  list would falsely say "nothing bookmarked"). Stars are disabled, so clicks are refused visibly.
+  Clicks are not queued: replaying an old "flip" later could undo someone else's change.
+- **Only one automatic retry:** no endless loop against a dead server; after that, the user decides.
+- **Per tab:** every tab has its own connection, so "Try again" reconnects only that tab.
