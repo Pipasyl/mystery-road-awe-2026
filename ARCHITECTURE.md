@@ -356,3 +356,70 @@ Every message is checked in `server/validateMessage.ts` **before** the server ac
 ids, so other tabs never receive junk) and the size of messages.
 **What it does not protect:** _who_ is sending. Without sign-in, anyone who can reach `/ws` can
 send valid toggles, and the display name is only a label the server hands out, not an identity.
+
+## Data flow: one bookmark change, from click to every tab (Exercise 7, Demo 10)
+
+```
+TAB A (the one that clicks)
+  evidence/EvidenceCard.tsx          button click on ☆ (disabled unless canToggle = status "live")
+        │  toggleBookmark("E05")
+        ▼
+  components/BookmarkProvider.tsx    guard: not live -> ignored; no local state change (not optimistic)
+        │  send({ type: "toggle-bookmark", evidenceId: "E05" })
+        ▼
+  components/useWorkspaceSocket.ts   socket open? -> JSON.stringify -> socket.send(...)
+        │
+        │  WebSocket message (text frame):  {"type":"toggle-bookmark","evidenceId":"E05"}
+        │  ws://localhost:5173/ws  ── Vite proxy (ws: true) ──▶  ws://localhost:3001/ws
+        ▼
+SERVER (one Node process, memory only)
+  server/index.ts                    socket.on("message"): binary? -> rejected
+        │  validateClientMessage(text, KNOWN_EVIDENCE_IDS)
+        ▼
+  server/validateMessage.ts          JSON? object? known type? evidenceId text and in evidence.json?
+        │  ok -> clean ClientMessage        not ok -> { type: "error" } to TAB A only, STOP
+        ▼
+  server/WorkspaceSession.ts         toggleBookmark("E05"): Set has it ? delete : add
+        │  broadcast({ type: "bookmarks-updated", bookmarks: ["E03", "E05"] })
+        │  the ONE loop over all connections in the session
+        ▼
+  ┌─────────────────────────────┬─────────────────────────────┐
+  ▼                             ▼                             ▼
+TAB A (sender, gets its own)  TAB B                          TAB C …
+  components/useWorkspaceSocket.ts   "message" -> JSON.parse -> switch (type)
+        │  case "bookmarks-updated": setServerBookmarks(["E03", "E05"])   (REPLACE the copy)
+        ▼
+  components/BookmarkProvider.tsx    bookmarkedIds = serverBookmarks ?? []   (derived in render)
+        │  Context value changes -> every useBookmarks() reader re-renders
+        ▼
+  EvidenceCard ★     WorkspacePage "Bookmarked Evidence" list     DashboardPage count
+```
+
+Same picture in one line:
+`button click → WebSocket message → server validation and in-memory Set → broadcast → React state → updated bookmark UI`
+
+## Limitations of this exercise (Exercise 7, Demo 10)
+
+| Limitation                               | Consequence                                                                             |
+| ---------------------------------------- | --------------------------------------------------------------------------------------- |
+| State in memory only                     | Server restart = all shared bookmarks and names gone                                    |
+| One shared session for everyone          | Every visitor sees and changes the same bookmarks; no rooms or teams                    |
+| No sign-in                               | Anyone who reaches `/ws` can toggle; names are labels, not identities; no audit         |
+| One server process                       | A second instance behind a load balancer would have its own separate Set                |
+| One automatic reconnect, no backoff      | A longer outage needs the user to click "Try again" in each tab                         |
+| No heartbeat                             | A silently dead connection (Wi-Fi drop, sleep) can look "Live" until TCP times out      |
+| `toggle` instead of "set to true/false"  | Two simultaneous toggles of the same item cancel out                                    |
+| No version numbers                       | Cannot detect stale writes or ignore old messages after a reconnect                     |
+| Whole set in every broadcast             | Fine for 18 items, wasteful for thousands                                               |
+| No rate limiting                         | One client may flood the server with valid toggles                                      |
+| Offline clicks refused, not queued       | Read-only while disconnected (deliberate, but no offline editing)                       |
+| Only bookmarks and presence are live     | Notes and the hypothesis are still local to each tab                                    |
+| GitHub Pages deploy is static files only | No `/api` (since Exercise 6) and no `/ws` there: the live features need the Node server |
+| Development setup (Vite proxy, `ws://`)  | Production needs `wss://` (TLS) and a real host/proxy for the WebSocket                 |
+
+**Could stay in production:** the shared `protocol.ts` discriminated unions, validation at the
+server boundary, the server as source of truth, the session object with one broadcast loop,
+whole-state snapshots on join/reconnect, and "derive the UI from the server's state".
+**Would need to change:** storage (database / Redis), authentication and per-session authorization,
+several sessions/rooms, pub/sub between server instances, heartbeats with exponential backoff,
+version numbers, intent-based messages (`set-bookmark`), rate limits and `wss://`.
